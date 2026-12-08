@@ -22,6 +22,11 @@ export interface FiveLetterSearchResult {
   total: number;
 }
 
+export interface FiveLetterShareDetails extends FiveLetterFilters {
+  total: number;
+  url: string;
+}
+
 export function sanitiseFiveLetterPattern(value = ''): string {
   return value
     .toLowerCase()
@@ -32,6 +37,23 @@ export function sanitiseFiveLetterPattern(value = ''): string {
 
 export function sanitiseFiveLetterFilter(value = ''): string {
   return value.toLowerCase().replace(/[^a-z]/g, '').slice(0, 26);
+}
+
+export function createFiveLetterShareText(details: FiveLetterShareDetails): string {
+  const pattern = sanitiseFiveLetterPattern(details.pattern).toUpperCase();
+  const includes = sanitiseFiveLetterFilter(details.includes).toUpperCase();
+  const excludes = sanitiseFiveLetterFilter(details.excludes).toUpperCase();
+  const grid = [...pattern].map((letter) => letter === '?' ? '⬜' : '🟩').join('');
+  const lines = [
+    'MyToolMint Five-Letter Word Finder',
+    grid,
+    `Pattern: ${pattern}`,
+  ];
+
+  if (includes) lines.push(`Must include: ${includes}`);
+  if (excludes) lines.push(`Excluded: ${excludes}`);
+  lines.push(`${details.total} possible word${details.total === 1 ? '' : 's'}`, details.url);
+  return lines.join('\n');
 }
 
 export function conflictingFiveLetterFilters(filters: FiveLetterFilters): string[] {
