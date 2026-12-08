@@ -59,6 +59,7 @@ const base = Astro.site?.hostname === 'cthedj.github.io' ? '/mytoolmint/' : '/';
 <script>
   import {
     conflictingFiveLetterFilters,
+    createFiveLetterShareText,
     findFiveLetterWords,
     sanitiseFiveLetterFilter,
     sanitiseFiveLetterPattern,
@@ -85,6 +86,8 @@ const base = Astro.site?.hostname === 'cthedj.github.io' ? '/mytoolmint/' : '/';
     let latest: FiveLetterResult[] = [];
     let visibleResults = pageSize;
     let dictionaryRequest: Promise<string[]> | undefined;
+    let liveSearchTimer: number | undefined;
+    let searchSequence = 0;
 
     function wordButton(item: FiveLetterResult) {
       const button = document.createElement('button');
@@ -127,7 +130,8 @@ const base = Astro.site?.hostname === 'cthedj.github.io' ? '/mytoolmint/' : '/';
       history.replaceState(null, '', url);
     }
 
-    async function search() {
+    async function search({ normaliseInputs = true, scroll = true } = {}) {
+      const sequence = ++searchSequence;
       const pattern = sanitiseFiveLetterPattern(patternInput.value);
       const includes = sanitiseFiveLetterFilter(includesInput.value).slice(0, 5);
       const excludes = sanitiseFiveLetterFilter(excludesInput.value);
@@ -140,14 +144,17 @@ const base = Astro.site?.hostname === 'cthedj.github.io' ? '/mytoolmint/' : '/';
         return;
       }
 
-      patternInput.value = pattern.toUpperCase();
-      includesInput.value = includes.toUpperCase();
-      excludesInput.value = excludes.toUpperCase();
+      if (normaliseInputs) {
+        patternInput.value = pattern.toUpperCase();
+        includesInput.value = includes.toUpperCase();
+        excludesInput.value = excludes.toUpperCase();
+      }
       message.textContent = 'Checking the five-letter word list…';
 
       try {
         dictionaryRequest ??= loadFiveLetterWords(base);
         const dictionary = await dictionaryRequest;
+        if (sequence !== searchSequence) return;
         const found = findFiveLetterWords(dictionary, { pattern, includes, excludes, sort });
         latest = found.results;
         visibleResults = pageSize;
@@ -157,8 +164,11 @@ const base = Astro.site?.hostname === 'cthedj.github.io' ? '/mytoolmint/' : '/';
         updateUrl(found.pattern, includes, excludes, sort);
         results.hidden = false;
         message.textContent = `${found.total} five-letter word${found.total === 1 ? '' : 's'} found.`;
-        results.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        if (scroll) {
+          results.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        }
       } catch {
+        if (sequence !== searchSequence) return;
         dictionaryRequest = undefined;
         message.textContent = 'The word list could not be loaded. Please try again.';
       }
@@ -166,9 +176,20 @@ const base = Astro.site?.hostname === 'cthedj.github.io' ? '/mytoolmint/' : '/';
 
     form.addEventListener('submit', (event) => {
       event.preventDefault();
+      window.clearTimeout(liveSearchTimer);
       void search();
     });
+    function scheduleLiveSearch() {
+      window.clearTimeout(liveSearchTimer);
+      liveSearchTimer = window.setTimeout(() => {
+        void search({ normaliseInputs: false, scroll: false });
+      }, 250);
+    }
+    [patternInput, includesInput, excludesInput].forEach((input) => input.addEventListener('input', scheduleLiveSearch));
+    sortInput.addEventListener('change', scheduleLiveSearch);
     root.querySelector('[data-reset]')!.addEventListener('click', () => {
+      window.clearTimeout(liveSearchTimer);
+      searchSequence += 1;
       form.reset();
       latest = [];
       results.hidden = true;
@@ -183,8 +204,15 @@ const base = Astro.site?.hostname === 'cthedj.github.io' ? '/mytoolmint/' : '/';
     });
     root.querySelector('[data-share]')!.addEventListener('click', async () => {
       try {
-        await navigator.clipboard.writeText(window.location.href);
-        message.textContent = 'Search link copied.';
+        const shareText = createFiveLetterShareText({
+          pattern: patternInput.value,
+          includes: includesInput.value,
+          excludes: excludesInput.value,
+          total: latest.length,
+          url: window.location.href,
+        });
+        await navigator.clipboard.writeText(shareText);
+        message.textContent = 'Wordle-style search summary copied.';
       } catch {
         message.textContent = 'Copy is not available in this browser.';
       }

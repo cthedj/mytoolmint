@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   conflictingFiveLetterFilters,
+  createFiveLetterShareText,
   findFiveLetterWords,
   sanitiseFiveLetterFilter,
   sanitiseFiveLetterPattern,
@@ -16,6 +17,30 @@ describe('five-letter input normalising', () => {
 
   it('keeps only five filter letters', () => {
     expect(sanitiseFiveLetterFilter(' A-E!Iou')).toBe('aeiou');
+  });
+});
+
+describe('five-letter sharing', () => {
+  it('creates a Wordle-style summary without exposing the result list', () => {
+    expect(createFiveLetterShareText({
+      pattern: 's??re',
+      includes: 'at',
+      excludes: 'bcln',
+      total: 12,
+      url: 'https://mytoolmint.com/five-letter-word-finder/#pattern=S%3F%3FRE',
+    })).toBe([
+      'MyToolMint Five-Letter Word Finder',
+      '🟩⬜⬜🟩🟩',
+      'Pattern: S??RE',
+      'Must include: AT',
+      'Excluded: BCLN',
+      '12 possible words',
+      'https://mytoolmint.com/five-letter-word-finder/#pattern=S%3F%3FRE',
+    ].join('\n'));
+  });
+
+  it('uses singular wording for one result', () => {
+    expect(createFiveLetterShareText({ total: 1, url: 'https://example.com' })).toContain('1 possible word\n');
   });
 });
 
